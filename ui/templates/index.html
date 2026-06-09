@@ -1,0 +1,741 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Portfolio Architect — Mean-Variance &amp; Black-Litterman</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#0b1020; --bg2:#0f1730; --panel:#121c38; --panel2:#16223f;
+    --line:#22304f; --line2:#2c3c61;
+    --ink:#eaf0fb; --muted:#9fb0cf; --faint:#6c7ea3;
+    --accent:#3d8bff; --accent2:#27c2a0; --gold:#e8b54a;
+    --danger:#ff6b6b; --ok:#27c2a0;
+    --shadow:0 18px 50px rgba(0,0,0,.45);
+    --radius:14px;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:
+      radial-gradient(1200px 600px at 85% -10%, rgba(61,139,255,.10), transparent 60%),
+      radial-gradient(900px 500px at -10% 10%, rgba(39,194,160,.08), transparent 55%),
+      var(--bg);
+    color:var(--ink); font-family:var(--sans); font-size:14px; line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent);text-decoration:none}
+
+  /* ---- top bar ---- */
+  header.topbar{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:16px 28px;border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,rgba(18,28,56,.9),rgba(11,16,32,.6));
+    position:sticky;top:0;z-index:30;backdrop-filter:blur(8px);
+  }
+  .brand{display:flex;align-items:center;gap:13px}
+  .brand .mark{
+    width:38px;height:38px;border-radius:10px;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));
+    display:grid;place-items:center;font-weight:800;color:#06122a;
+    box-shadow:0 6px 18px rgba(61,139,255,.35);
+  }
+  .brand h1{font-family:var(--serif);font-size:20px;margin:0;letter-spacing:.2px;font-weight:600}
+  .brand .sub{color:var(--faint);font-size:11.5px;letter-spacing:.16em;text-transform:uppercase}
+  .topbar .meta{display:flex;gap:22px;align-items:center;color:var(--muted);font-size:12px}
+  .topbar .meta b{color:var(--ink);font-weight:600}
+  .pill{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);
+    border:1px solid var(--line2);border-radius:999px;padding:4px 10px}
+
+  /* ---- layout ---- */
+  .wrap{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);
+    gap:22px;padding:24px 28px 60px;max-width:1500px;margin:0 auto}
+  @media(max-width:1080px){.wrap{grid-template-columns:1fr}}
+
+  .card{background:linear-gradient(180deg,var(--panel),var(--bg2));
+    border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .card .hd{display:flex;align-items:center;justify-content:space-between;
+    padding:16px 18px;border-bottom:1px solid var(--line)}
+  .card .hd .t{display:flex;align-items:center;gap:10px}
+  .card .hd .step{width:24px;height:24px;border-radius:7px;background:var(--panel2);
+    border:1px solid var(--line2);display:grid;place-items:center;
+    font-size:12px;font-weight:700;color:var(--accent)}
+  .card .hd h2{font-size:14.5px;margin:0;font-weight:650;letter-spacing:.2px}
+  .card .hd .hint{color:var(--faint);font-size:12px}
+  .card .bd{padding:18px}
+  .stack{display:flex;flex-direction:column;gap:22px}
+
+  /* ---- search ---- */
+  .search{position:relative}
+  .search input{width:100%;padding:13px 14px 13px 40px;border-radius:11px;
+    border:1px solid var(--line2);background:var(--bg);color:var(--ink);font-size:14px;outline:none}
+  .search input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(61,139,255,.18)}
+  .search svg{position:absolute;left:13px;top:13px;opacity:.6}
+  .results{position:absolute;z-index:20;left:0;right:0;top:48px;
+    background:var(--panel2);border:1px solid var(--line2);border-radius:11px;
+    box-shadow:var(--shadow);max-height:320px;overflow:auto;display:none}
+  .results.open{display:block}
+  .res-row{display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:10px 13px;cursor:pointer;border-bottom:1px solid var(--line)}
+  .res-row:last-child{border-bottom:none}
+  .res-row:hover{background:rgba(61,139,255,.10)}
+  .res-row .l{display:flex;flex-direction:column}
+  .res-row .tk{font-weight:700;font-size:13px}
+  .res-row .nm{color:var(--muted);font-size:11.5px}
+  .res-row .sc{color:var(--faint);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase}
+  .res-row .add{color:var(--accent2);font-size:18px;font-weight:700}
+  .res-row .live{font-size:9.5px;color:var(--gold);border:1px solid rgba(232,181,74,.4);
+    border-radius:6px;padding:1px 5px;margin-left:6px}
+
+  /* ---- themes ---- */
+  .section-label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--faint);margin:18px 0 10px}
+  .themes{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  @media(max-width:560px){.themes{grid-template-columns:1fr}}
+  .theme{border:1px solid var(--line2);border-radius:11px;padding:12px 13px;cursor:pointer;
+    background:var(--panel2);transition:.15s;position:relative;overflow:hidden}
+  .theme:hover{border-color:var(--accent);transform:translateY(-1px)}
+  .theme .nm{font-weight:650;font-size:13px;margin-bottom:3px}
+  .theme .bl{color:var(--muted);font-size:11.5px;line-height:1.45}
+  .theme .ct{position:absolute;top:10px;right:11px;font-size:10.5px;color:var(--faint)}
+
+  /* ---- sectors browse ---- */
+  details.sector{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;overflow:hidden}
+  details.sector>summary{list-style:none;cursor:pointer;padding:11px 13px;display:flex;
+    align-items:center;justify-content:space-between;background:var(--panel2);font-weight:600;font-size:13px}
+  details.sector>summary::-webkit-details-marker{display:none}
+  details.sector .cnt{color:var(--faint);font-size:11px;font-weight:500}
+  .asset-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;padding:11px 13px}
+  @media(max-width:560px){.asset-grid{grid-template-columns:1fr}}
+  .asset{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:8px;cursor:pointer;
+    border:1px solid transparent}
+  .asset:hover{background:rgba(255,255,255,.03)}
+  .asset.on{background:rgba(61,139,255,.12);border-color:rgba(61,139,255,.4)}
+  .asset .box{width:16px;height:16px;border-radius:5px;border:1.5px solid var(--line2);
+    display:grid;place-items:center;flex:none}
+  .asset.on .box{background:var(--accent);border-color:var(--accent)}
+  .asset.on .box::after{content:"✓";font-size:11px;color:#06122a;font-weight:800}
+  .asset .tk{font-weight:650;font-size:12.5px}
+  .asset .nm{color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* ---- selected ---- */
+  .selbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .selbar .count b{font-size:18px;font-family:var(--serif)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;min-height:42px}
+  .chip{display:flex;align-items:center;gap:8px;padding:6px 9px 6px 11px;border-radius:999px;
+    background:var(--panel2);border:1px solid var(--line2);font-size:12.5px}
+  .chip b{font-weight:700}
+  .chip .x{cursor:pointer;color:var(--faint);font-weight:700;font-size:14px;line-height:1}
+  .chip .x:hover{color:var(--danger)}
+  .empty{color:var(--faint);font-size:12.5px;font-style:italic}
+  .sector-mix{display:flex;height:8px;border-radius:999px;overflow:hidden;margin-top:14px;background:var(--bg)}
+  .sector-mix span{height:100%}
+  .mix-legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:9px;font-size:11px;color:var(--muted)}
+  .mix-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle}
+
+  /* ---- controls ---- */
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:560px){.grid2{grid-template-columns:1fr}}
+  .field label{display:block;font-size:11.5px;color:var(--muted);margin-bottom:6px}
+  .field .val{float:right;color:var(--ink);font-weight:650}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  input[type=number],select{width:100%;padding:9px 10px;border-radius:9px;border:1px solid var(--line2);
+    background:var(--bg);color:var(--ink);font-size:13px;outline:none}
+  input[type=number]:focus,select:focus{border-color:var(--accent)}
+  .toggle{display:flex;align-items:center;gap:9px;cursor:pointer;user-select:none}
+  .toggle .sw{width:38px;height:22px;border-radius:999px;background:var(--line2);position:relative;transition:.18s}
+  .toggle .sw::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;
+    top:3px;left:3px;transition:.18s}
+  .toggle.on .sw{background:var(--accent)}
+  .toggle.on .sw::after{left:19px}
+
+  .caps{display:flex;flex-direction:column;gap:11px}
+  .cap-row{display:grid;grid-template-columns:130px 1fr 52px;align-items:center;gap:10px}
+  .cap-row .nm{font-size:12.5px}
+
+  /* ---- views ---- */
+  .view-row{display:grid;grid-template-columns:1fr 92px 1fr 24px;gap:8px;align-items:center;margin-bottom:9px}
+  .view-row select,.view-row input{padding:8px 9px;font-size:12.5px}
+  .view-row .del{cursor:pointer;color:var(--faint);text-align:center;font-size:16px}
+  .view-row .del:hover{color:var(--danger)}
+  .seg{display:inline-flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden;margin-bottom:12px}
+  .seg button{background:transparent;color:var(--muted);border:none;padding:7px 13px;cursor:pointer;font-size:12px}
+  .seg button.on{background:var(--accent);color:#06122a;font-weight:700}
+  .relrow{display:grid;grid-template-columns:1fr 16px 1fr 92px 1fr 24px;gap:8px;align-items:center;margin-bottom:9px}
+  .relrow .vs{text-align:center;color:var(--faint);font-size:11px}
+
+  .btn{display:inline-flex;align-items:center;gap:9px;justify-content:center;border:none;cursor:pointer;
+    border-radius:11px;font-weight:700;font-size:14px;padding:13px 18px;width:100%;
+    background:linear-gradient(135deg,var(--accent),#2f6fe0);color:#fff;
+    box-shadow:0 10px 26px rgba(61,139,255,.35);transition:.15s}
+  .btn:hover{transform:translateY(-1px)}
+  .btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+  .btn.ghost{background:transparent;border:1px solid var(--line2);color:var(--muted);box-shadow:none;
+    width:auto;padding:7px 12px;font-size:12px;font-weight:600}
+
+  /* ---- results ---- */
+  #results{display:none}
+  .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+  @media(max-width:680px){.kpis{grid-template-columns:1fr}}
+  .kpi{border:1px solid var(--line2);border-radius:12px;padding:14px;background:var(--panel2);position:relative}
+  .kpi .tag{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+  .kpi .big{font-family:var(--serif);font-size:26px;margin:6px 0 2px}
+  .kpi .row{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:3px}
+  .kpi.mv{border-top:3px solid var(--accent2)}
+  .kpi.sh{border-top:3px solid var(--danger)}
+  .kpi.bl{border-top:3px solid var(--gold)}
+  .chart-box{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:16px}
+  .chart-box h3{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--muted)}
+  canvas{max-width:100%}
+  table.w{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.w th,table.w td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line)}
+  table.w th:first-child,table.w td:first-child{text-align:left}
+  table.w th{color:var(--faint);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+  .bar{height:7px;border-radius:4px;background:var(--accent);display:inline-block;vertical-align:middle}
+  .note{font-size:11.5px;color:var(--faint);margin-top:6px}
+  .banner{display:flex;align-items:center;gap:9px;background:rgba(232,181,74,.10);
+    border:1px solid rgba(232,181,74,.35);color:#f1d79a;border-radius:10px;padding:9px 12px;
+    font-size:12px;margin-bottom:16px}
+  .spinner{width:16px;height:16px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;
+    border-radius:50%;animation:spin .8s linear infinite;display:inline-block}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .placeholder{display:grid;place-items:center;text-align:center;padding:60px 20px;color:var(--faint)}
+  .placeholder .ic{font-size:34px;opacity:.5;margin-bottom:10px}
+  .footer-note{color:var(--faint);font-size:11px;text-align:center;padding:8px 28px 30px}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="mark">Π</div>
+    <div>
+      <h1>Portfolio Architect</h1>
+      <div class="sub">Mean-Variance · Black-Litterman</div>
+    </div>
+  </div>
+  <div class="meta">
+    <div class="pill" id="dataMode">Loading…</div>
+    <div>Lookback&nbsp;from <b id="metaStart">2021-01-01</b></div>
+    <div>Selected <b id="metaCount">0</b></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <!-- ============== LEFT: universe building ============== -->
+  <div class="stack">
+    <div class="card">
+      <div class="hd">
+        <div class="t"><span class="step">1</span><h2>Build your universe</h2></div>
+        <span class="hint">Search, pick a theme, or browse by sector</span>
+      </div>
+      <div class="bd">
+        <div class="search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          <input id="search" placeholder="Search by company or ticker — e.g. “Apple”, “bank”, “NVDA”" autocomplete="off"/>
+          <div class="results" id="searchResults"></div>
+        </div>
+
+        <div class="section-label">Recommended starting baskets</div>
+        <div class="themes" id="themes"></div>
+
+        <div class="section-label">Browse by sector</div>
+        <div id="sectors"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============== RIGHT: selection, constraints, views ============== -->
+  <div class="stack">
+    <div class="card">
+      <div class="hd">
+        <div class="t"><span class="step">2</span><h2>Your selection</h2></div>
+        <button class="btn ghost" id="clearBtn">Clear all</button>
+      </div>
+      <div class="bd">
+        <div class="selbar">
+          <div class="count">Universe: <b id="selCount">0</b> assets</div>
+          <div class="hint" id="selSectors"></div>
+        </div>
+        <div class="chips" id="chips"><span class="empty">No assets yet — add some from the left.</span></div>
+        <div class="sector-mix" id="sectorMix"></div>
+        <div class="mix-legend" id="mixLegend"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hd">
+        <div class="t"><span class="step">3</span><h2>Constraints &amp; assumptions</h2></div>
+        <span class="hint">Real-world limits</span>
+      </div>
+      <div class="bd">
+        <div class="grid2">
+          <div class="field">
+            <label>Max weight per asset <span class="val" id="maxWLbl">25%</span></label>
+            <input type="range" id="maxW" min="5" max="100" step="5" value="25"/>
+          </div>
+          <div class="field">
+            <label>Risk-free rate <span class="val" id="rfLbl">4.0%</span></label>
+            <input type="range" id="rf" min="0" max="8" step="0.25" value="4"/>
+          </div>
+        </div>
+        <div class="grid2" style="margin-top:14px">
+          <div class="field">
+            <label>Lookback start</label>
+            <input type="text" id="start" value="2021-01-01"/>
+          </div>
+          <div class="field">
+            <label>Covariance estimator</label>
+            <select id="cov">
+              <option value="ledoit_wolf">Ledoit-Wolf shrinkage (recommended)</option>
+              <option value="sample">Sample covariance</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid2" style="margin-top:14px;align-items:center">
+          <div class="toggle" id="shortTgl"><div class="sw"></div><span>Allow short positions</span></div>
+          <div class="toggle" id="synTgl"><div class="sw"></div><span>Offline mode (synthetic data)</span></div>
+        </div>
+
+        <div class="section-label">Sector caps</div>
+        <div class="caps" id="caps"><span class="empty">Add assets to configure per-sector limits.</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hd">
+        <div class="t"><span class="step">4</span><h2>Black-Litterman views <span style="color:var(--faint);font-weight:400">(optional)</span></h2></div>
+        <span class="hint">Tilt the market with your opinions</span>
+      </div>
+      <div class="bd">
+        <div class="seg">
+          <button id="tabAbs" class="on">Absolute</button>
+          <button id="tabRel">Relative</button>
+        </div>
+        <div id="absViews"></div>
+        <div id="relViews" style="display:none"></div>
+        <button class="btn ghost" id="addViewBtn">+ Add view</button>
+        <div class="note">Absolute: “NVDA will return 22%/yr.” Relative: “AAPL beats XOM by 8%.” Confidence sets how hard the tilt is.</div>
+      </div>
+    </div>
+
+    <button class="btn" id="runBtn" disabled>
+      <span id="runLbl">Select at least 2 assets</span>
+    </button>
+  </div>
+</div>
+
+<!-- ============== RESULTS ============== -->
+<div class="wrap" id="resultsWrap" style="padding-top:0">
+  <div class="card" id="results" style="grid-column:1/-1">
+    <div class="hd">
+      <div class="t"><span class="step">★</span><h2>Optimized portfolios</h2></div>
+      <span class="hint" id="resWindow"></span>
+    </div>
+    <div class="bd">
+      <div id="synBanner"></div>
+      <div class="kpis" id="kpis"></div>
+      <div class="chart-box">
+        <h3>Efficient frontier &amp; key portfolios</h3>
+        <canvas id="frontierChart" height="150"></canvas>
+      </div>
+      <div class="chart-box">
+        <h3>Portfolio weights</h3>
+        <canvas id="weightsChart" height="150"></canvas>
+      </div>
+      <div class="chart-box" id="blBox" style="display:none">
+        <h3>Equilibrium vs Black-Litterman expected returns</h3>
+        <canvas id="blChart" height="120"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="footer-note">
+  Educational tool. Estimates are historical and not investment advice. Optimization runs on your local
+  <code>portfolio_opt</code> engine (SLSQP, Ledoit-Wolf shrinkage, Black-Litterman posterior).
+</div>
+
+<script>
+const API = {
+  catalog: "/api/catalog",
+  search: q => `/api/search?q=${encodeURIComponent(q)}`,
+  optimize: "/api/optimize",
+};
+
+const SECTOR_COLORS = {
+  Technology:"#3d8bff", Communication:"#7c5cff", Financials:"#27c2a0",
+  Healthcare:"#ff6b9d", ConsumerDiscretionary:"#e8b54a", ConsumerStaples:"#5bd1d7",
+  Energy:"#ff8a3d", Industrials:"#9aa7c7", Utilities:"#6fcf97", RealEstate:"#c98bdb",
+  Materials:"#d4a373", Unknown:"#6c7ea3",
+};
+
+const state = {
+  assets: [], byTicker:{}, sectors: [], themes: [],
+  selected: new Set(),
+  views: [],          // absolute views {ticker,q,confidence}
+  relViews: [],       // relative views {a,b,q,confidence}
+  viewMode: "abs",
+};
+
+const $ = s => document.querySelector(s);
+const fmtPct = x => (x*100).toFixed(2) + "%";
+
+// ---------- load catalog ----------
+async function init(){
+  const data = await (await fetch(API.catalog)).json();
+  state.assets = data.assets;
+  state.sectors = data.sectors;
+  state.themes = data.themes;
+  data.assets.forEach(a => state.byTicker[a.ticker] = a);
+  renderThemes(); renderSectors(); renderSelection();
+  $("#dataMode").textContent = "Live data (yfinance) · offline fallback ready";
+}
+
+// ---------- themes ----------
+function renderThemes(){
+  $("#themes").innerHTML = state.themes.map(t => `
+    <div class="theme" data-theme="${t.key}">
+      <span class="ct">${t.tickers.length}</span>
+      <div class="nm">${t.label}</div>
+      <div class="bl">${t.blurb}</div>
+    </div>`).join("");
+  document.querySelectorAll(".theme").forEach(el=>{
+    el.onclick = ()=>{
+      const t = state.themes.find(x=>x.key===el.dataset.theme);
+      t.tickers.forEach(tk=> state.selected.add(tk));
+      ensureAssets(t.tickers);
+      renderSelection(); renderSectors();
+    };
+  });
+}
+
+// ensure assets referenced by a theme exist in byTicker (they always do here)
+function ensureAssets(tks){ /* catalog covers all theme tickers */ }
+
+// ---------- sectors browse ----------
+function renderSectors(){
+  const bySec = {};
+  state.assets.forEach(a=>{(bySec[a.sector] ||= []).push(a);});
+  $("#sectors").innerHTML = state.sectors.map(s=>{
+    const list = (bySec[s.key]||[]);
+    const onCount = list.filter(a=>state.selected.has(a.ticker)).length;
+    return `<details class="sector">
+      <summary>
+        <span>${s.label}</span>
+        <span class="cnt">${onCount? onCount+" / ":""}${list.length}</span>
+      </summary>
+      <div class="asset-grid">
+        ${list.map(a=>`
+          <div class="asset ${state.selected.has(a.ticker)?'on':''}" data-tk="${a.ticker}">
+            <span class="box"></span>
+            <span style="overflow:hidden">
+              <span class="tk">${a.ticker}</span>
+              <span class="nm"> · ${a.name}</span>
+            </span>
+          </div>`).join("")}
+      </div>
+    </details>`;
+  }).join("");
+  document.querySelectorAll(".asset").forEach(el=>{
+    el.onclick = ()=>{ toggle(el.dataset.tk); };
+  });
+}
+
+function toggle(tk){
+  if(state.selected.has(tk)) state.selected.delete(tk);
+  else state.selected.add(tk);
+  renderSelection(); renderSectors();
+}
+
+// ---------- search ----------
+let searchTimer;
+$("#search").addEventListener("input", e=>{
+  clearTimeout(searchTimer);
+  const q = e.target.value.trim();
+  if(!q){ $("#searchResults").classList.remove("open"); return; }
+  searchTimer = setTimeout(()=>doSearch(q), 220);
+});
+document.addEventListener("click", e=>{
+  if(!e.target.closest(".search")) $("#searchResults").classList.remove("open");
+});
+async function doSearch(q){
+  const box = $("#searchResults");
+  const data = await (await fetch(API.search(q))).json();
+  if(!data.results.length){ box.innerHTML = `<div class="res-row"><span class="nm">No matches</span></div>`; box.classList.add("open"); return; }
+  box.innerHTML = data.results.map(r=>`
+    <div class="res-row" data-tk="${r.ticker}" data-name="${r.name}" data-sector="${r.sector}">
+      <div class="l">
+        <span class="tk">${r.ticker} ${r.source==='live'?'<span class="live">LIVE</span>':''}</span>
+        <span class="nm">${r.name}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="sc">${r.sector_label||r.sector}</span>
+        <span class="add">${state.selected.has(r.ticker)?'✓':'+'}</span>
+      </div>
+    </div>`).join("");
+  box.classList.add("open");
+  box.querySelectorAll(".res-row").forEach(row=>{
+    if(!row.dataset.tk) return;
+    row.onclick = ()=>{
+      const tk = row.dataset.tk;
+      if(!state.byTicker[tk]){
+        state.byTicker[tk] = {ticker:tk, name:row.dataset.name, sector:row.dataset.sector||"Unknown"};
+      }
+      state.selected.add(tk);
+      renderSelection(); renderSectors();
+      row.querySelector(".add").textContent = "✓";
+    };
+  });
+}
+
+// ---------- selection render ----------
+function renderSelection(){
+  const sel = [...state.selected];
+  $("#selCount").textContent = sel.length;
+  $("#metaCount").textContent = sel.length;
+  const chips = $("#chips");
+  if(!sel.length){ chips.innerHTML = `<span class="empty">No assets yet — add some from the left.</span>`; }
+  else {
+    chips.innerHTML = sel.map(tk=>{
+      const a = state.byTicker[tk]||{ticker:tk,sector:"Unknown"};
+      const c = SECTOR_COLORS[a.sector]||SECTOR_COLORS.Unknown;
+      return `<span class="chip"><i style="width:8px;height:8px;border-radius:50%;background:${c};display:inline-block"></i>
+        <b>${tk}</b><span class="x" data-tk="${tk}">×</span></span>`;
+    }).join("");
+    chips.querySelectorAll(".x").forEach(x=> x.onclick=()=>toggle(x.dataset.tk));
+  }
+  renderSectorMix(sel);
+  renderCaps(sel);
+  renderViewControls();
+  const ok = sel.length>=2;
+  $("#runBtn").disabled = !ok;
+  $("#runLbl").textContent = ok ? `Optimize ${sel.length}-asset portfolio` : "Select at least 2 assets";
+}
+
+function selectedSectors(sel){
+  const m = {};
+  sel.forEach(tk=>{ const s=(state.byTicker[tk]||{}).sector||"Unknown"; m[s]=(m[s]||0)+1; });
+  return m;
+}
+
+function renderSectorMix(sel){
+  const mix = selectedSectors(sel);
+  const total = sel.length||1;
+  const entries = Object.entries(mix).sort((a,b)=>b[1]-a[1]);
+  $("#sectorMix").innerHTML = entries.map(([s,n])=>{
+    const c=SECTOR_COLORS[s]||SECTOR_COLORS.Unknown;
+    return `<span style="width:${100*n/total}%;background:${c}"></span>`;}).join("");
+  $("#mixLegend").innerHTML = entries.map(([s,n])=>{
+    const c=SECTOR_COLORS[s]||SECTOR_COLORS.Unknown;
+    const lbl=(state.sectors.find(x=>x.key===s)||{}).label||s;
+    return `<span><i style="background:${c}"></i>${lbl} ${n}</span>`;}).join("");
+}
+
+// ---------- sector caps ----------
+function renderCaps(sel){
+  const secs = Object.keys(selectedSectors(sel));
+  const box = $("#caps");
+  if(!secs.length){ box.innerHTML = `<span class="empty">Add assets to configure per-sector limits.</span>`; return; }
+  box.innerHTML = secs.map(s=>{
+    const lbl=(state.sectors.find(x=>x.key===s)||{}).label||s;
+    const cur = (state.caps && state.caps[s]!=null) ? state.caps[s] : 100;
+    return `<div class="cap-row">
+      <span class="nm">${lbl}</span>
+      <input type="range" min="5" max="100" step="5" value="${cur}" data-sec="${s}"/>
+      <span class="val capval" data-sec="${s}">${cur}%</span>
+    </div>`;}).join("");
+  state.caps = state.caps||{};
+  box.querySelectorAll("input[type=range]").forEach(r=>{
+    r.oninput = ()=>{
+      state.caps[r.dataset.sec] = +r.value;
+      box.querySelector(`.capval[data-sec="${r.dataset.sec}"]`).textContent = r.value+"%";
+    };
+  });
+}
+
+// ---------- views ----------
+$("#tabAbs").onclick = ()=>{ state.viewMode="abs"; $("#tabAbs").classList.add("on"); $("#tabRel").classList.remove("on");
+  $("#absViews").style.display=""; $("#relViews").style.display="none"; };
+$("#tabRel").onclick = ()=>{ state.viewMode="rel"; $("#tabRel").classList.add("on"); $("#tabAbs").classList.remove("on");
+  $("#relViews").style.display=""; $("#absViews").style.display="none"; };
+$("#addViewBtn").onclick = ()=>{
+  if(state.viewMode==="abs") state.views.push({ticker:"",q:10,confidence:0.5});
+  else state.relViews.push({a:"",b:"",q:5,confidence:0.5});
+  renderViewControls();
+};
+
+function optionsHtml(selectedTk){
+  return [...state.selected].map(tk=>`<option value="${tk}" ${tk===selectedTk?'selected':''}>${tk}</option>`).join("");
+}
+function renderViewControls(){
+  // absolute
+  $("#absViews").innerHTML = state.views.map((v,i)=>`
+    <div class="view-row">
+      <select data-i="${i}" data-f="ticker"><option value="">asset…</option>${optionsHtml(v.ticker)}</select>
+      <input type="number" data-i="${i}" data-f="q" value="${v.q}" step="1" title="expected annual return %"/>
+      <select data-i="${i}" data-f="confidence">
+        ${[["Low",0.25],["Medium",0.5],["High",0.75],["Very high",0.95]].map(([l,c])=>
+          `<option value="${c}" ${Math.abs(c-v.confidence)<.01?'selected':''}>${l} conf.</option>`).join("")}
+      </select>
+      <span class="del" data-del-abs="${i}">×</span>
+    </div>`).join("");
+  // relative
+  $("#relViews").innerHTML = state.relViews.map((v,i)=>`
+    <div class="relrow">
+      <select data-ri="${i}" data-f="a"><option value="">asset…</option>${optionsHtml(v.a)}</select>
+      <span class="vs">beats</span>
+      <select data-ri="${i}" data-f="b"><option value="">asset…</option>${optionsHtml(v.b)}</select>
+      <input type="number" data-ri="${i}" data-f="q" value="${v.q}" step="1" title="outperformance % per year"/>
+      <select data-ri="${i}" data-f="confidence">
+        ${[["Low",0.25],["Medium",0.5],["High",0.75]].map(([l,c])=>
+          `<option value="${c}" ${Math.abs(c-v.confidence)<.01?'selected':''}>${l} conf.</option>`).join("")}
+      </select>
+      <span class="del" data-del-rel="${i}">×</span>
+    </div>`).join("");
+  // wire
+  $("#absViews").querySelectorAll("[data-i]").forEach(el=>{
+    el.onchange = el.oninput = ()=>{ const v=state.views[+el.dataset.i];
+      v[el.dataset.f] = el.dataset.f==="ticker"?el.value:+el.value; };
+  });
+  $("#relViews").querySelectorAll("[data-ri]").forEach(el=>{
+    el.onchange = el.oninput = ()=>{ const v=state.relViews[+el.dataset.ri];
+      v[el.dataset.f] = (el.dataset.f==="a"||el.dataset.f==="b")?el.value:+el.value; };
+  });
+  document.querySelectorAll("[data-del-abs]").forEach(x=> x.onclick=()=>{ state.views.splice(+x.dataset.delAbs,1); renderViewControls(); });
+  document.querySelectorAll("[data-del-rel]").forEach(x=> x.onclick=()=>{ state.relViews.splice(+x.dataset.delRel,1); renderViewControls(); });
+}
+
+// ---------- sliders & toggles ----------
+$("#maxW").oninput = e=> $("#maxWLbl").textContent = e.target.value+"%";
+$("#rf").oninput   = e=> $("#rfLbl").textContent = (+e.target.value).toFixed(1)+"%";
+$("#start").oninput= e=> $("#metaStart").textContent = e.target.value;
+function bindToggle(id){ const el=$(id); el.onclick=()=> el.classList.toggle("on"); }
+bindToggle("#shortTgl"); bindToggle("#synTgl");
+$("#clearBtn").onclick = ()=>{ state.selected.clear(); state.views=[]; state.relViews=[]; state.caps={};
+  renderSelection(); renderSectors(); renderViewControls(); };
+
+// ---------- run ----------
+let charts = {};
+$("#runBtn").onclick = run;
+async function run(){
+  const btn=$("#runBtn"); const lbl=$("#runLbl");
+  btn.disabled=true; lbl.innerHTML = `<span class="spinner"></span> Optimizing…`;
+
+  // assemble views
+  const views = [];
+  state.views.forEach(v=>{ if(v.ticker) views.push({assets:{[v.ticker]:1.0}, q:v.q/100, confidence:v.confidence}); });
+  state.relViews.forEach(v=>{ if(v.a&&v.b&&v.a!==v.b) views.push({assets:{[v.a]:1.0,[v.b]:-1.0}, q:v.q/100, confidence:v.confidence}); });
+
+  const payload = {
+    tickers:[...state.selected],
+    start: $("#start").value.trim()||"2021-01-01",
+    risk_free_rate: +$("#rf").value/100,
+    max_weight: +$("#maxW").value/100,
+    cov_method: $("#cov").value,
+    allow_short: $("#shortTgl").classList.contains("on"),
+    force_synthetic: $("#synTgl").classList.contains("on"),
+    sector_caps: Object.fromEntries(Object.entries(state.caps||{}).filter(([_,v])=>v<100).map(([k,v])=>[k,v/100])),
+    views,
+  };
+
+  try{
+    const res = await fetch(API.optimize,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    const data = await res.json();
+    if(!res.ok){ throw new Error(data.error||"Optimization failed"); }
+    renderResults(data);
+  }catch(err){
+    alert("⚠ "+err.message);
+  }finally{
+    btn.disabled=false;
+    lbl.textContent = `Optimize ${state.selected.size}-asset portfolio`;
+  }
+}
+
+// ---------- results ----------
+function renderResults(d){
+  $("#results").style.display="block";
+  $("#resWindow").textContent = `${d.window.start} → ${d.window.end} · ${d.window.days} trading days · ${d.method_used==='ledoit_wolf'?'Ledoit-Wolf':'sample'} cov`;
+  $("#synBanner").innerHTML = d.is_synthetic
+    ? `<div class="banner">⚑ Showing <b>&nbsp;synthetic calibrated data</b>&nbsp; — live prices were unavailable, so results are illustrative. Turn off Offline mode on a networked machine for real prices.</div>` : "";
+
+  const P=d.portfolios;
+  const kpi=(cls,tag,p)=>`<div class="kpi ${cls}"><div class="tag">${tag}</div>
+    <div class="big">${fmtPct(p.expected_return)}</div>
+    <div class="row"><span>Volatility</span><b>${fmtPct(p.volatility)}</b></div>
+    <div class="row"><span>Sharpe</span><b>${p.sharpe.toFixed(2)}</b></div></div>`;
+  let k = kpi("mv","Min-Variance",P.min_variance) + kpi("sh","Max-Sharpe (tangency)",P.max_sharpe);
+  if(P.black_litterman) k += kpi("bl","Black-Litterman",P.black_litterman);
+  $("#kpis").innerHTML = k;
+  $("#kpis").style.gridTemplateColumns = `repeat(${P.black_litterman?3:2},1fr)`;
+
+  drawFrontier(d);
+  drawWeights(d);
+  if(d.bl_returns){ $("#blBox").style.display="block"; drawBL(d); } else { $("#blBox").style.display="none"; }
+
+  $("#results").scrollIntoView({behavior:"smooth",block:"start"});
+}
+
+function gridColor(){return "rgba(255,255,255,.07)";}
+function baseScales(xt,yt){return {
+  x:{title:{display:true,text:xt,color:"#9fb0cf"},grid:{color:gridColor()},ticks:{color:"#9fb0cf",callback:v=>(v*100).toFixed(0)+"%"}},
+  y:{title:{display:true,text:yt,color:"#9fb0cf"},grid:{color:gridColor()},ticks:{color:"#9fb0cf",callback:v=>(v*100).toFixed(0)+"%"}}
+};}
+
+function drawFrontier(d){
+  charts.frontier?.destroy();
+  const fr = d.frontier.map(p=>({x:p.volatility,y:p.return}));
+  const pts = (lbl,p,color)=>({label:lbl,data:[{x:p.volatility,y:p.expected_return}],
+    backgroundColor:color,borderColor:"#fff",borderWidth:1.5,pointRadius:7,pointHoverRadius:9,showLine:false});
+  const ds = [
+    {label:"Efficient frontier",data:fr,borderColor:"#3d8bff",backgroundColor:"transparent",
+      borderWidth:2.5,pointRadius:0,tension:.3,showLine:true},
+    pts("Min-Variance",d.portfolios.min_variance,"#27c2a0"),
+    pts("Max-Sharpe",d.portfolios.max_sharpe,"#ff6b6b"),
+  ];
+  if(d.portfolios.black_litterman) ds.push(pts("Black-Litterman",d.portfolios.black_litterman,"#e8b54a"));
+  charts.frontier = new Chart($("#frontierChart"),{type:"scatter",data:{datasets:ds},
+    options:{responsive:true,plugins:{legend:{labels:{color:"#eaf0fb",usePointStyle:true}},
+      tooltip:{callbacks:{label:c=>`${c.dataset.label}: vol ${(c.parsed.x*100).toFixed(1)}%, ret ${(c.parsed.y*100).toFixed(1)}%`}}},
+      scales:baseScales("Annualized volatility","Annualized expected return")}});
+}
+
+function drawWeights(d){
+  charts.weights?.destroy();
+  const P=d.portfolios;
+  const ports = [["Min-Variance",P.min_variance,"#27c2a0"],["Max-Sharpe",P.max_sharpe,"#ff6b6b"]];
+  if(P.black_litterman) ports.push(["Black-Litterman",P.black_litterman,"#e8b54a"]);
+  const tickers = d.assets.map(a=>a.ticker);
+  const ds = ports.map(([lbl,p,c])=>{
+    const m=Object.fromEntries(p.weights.map(w=>[w.ticker,w.weight]));
+    return {label:lbl,data:tickers.map(t=>m[t]||0),backgroundColor:c,borderRadius:4};
+  });
+  charts.weights = new Chart($("#weightsChart"),{type:"bar",data:{labels:tickers,datasets:ds},
+    options:{responsive:true,plugins:{legend:{labels:{color:"#eaf0fb"}},
+      tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${(c.parsed.y*100).toFixed(1)}%`}}},
+      scales:{x:{grid:{display:false},ticks:{color:"#9fb0cf"}},
+        y:{grid:{color:gridColor()},ticks:{color:"#9fb0cf",callback:v=>(v*100).toFixed(0)+"%"}}}}});
+}
+
+function drawBL(d){
+  charts.bl?.destroy();
+  const t=d.bl_returns.map(r=>r.ticker);
+  charts.bl = new Chart($("#blChart"),{type:"bar",
+    data:{labels:t,datasets:[
+      {label:"Equilibrium",data:d.bl_returns.map(r=>r.equilibrium),backgroundColor:"#6c7ea3",borderRadius:4},
+      {label:"Black-Litterman",data:d.bl_returns.map(r=>r.black_litterman),backgroundColor:"#e8b54a",borderRadius:4},
+    ]},
+    options:{responsive:true,plugins:{legend:{labels:{color:"#eaf0fb"}},
+      tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${(c.parsed.y*100).toFixed(1)}%`}}},
+      scales:{x:{grid:{display:false},ticks:{color:"#9fb0cf"}},
+        y:{grid:{color:gridColor()},ticks:{color:"#9fb0cf",callback:v=>(v*100).toFixed(0)+"%"}}}}});
+}
+
+init();
+</script>
+</body>
+</html>
